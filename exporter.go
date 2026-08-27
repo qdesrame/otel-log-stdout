@@ -57,7 +57,7 @@ func (e *Exporter) exportLogRecord(r log.Record) error {
 
 	if !e.opts.NoTime && !r.Timestamp().IsZero() {
 
-		color.New(color.Faint).Print(r.Timestamp().Format(e.opts.TimeFormat))
+		color.New(color.Faint).Fprint(bf, r.Timestamp().Format(e.opts.TimeFormat))
 		fmt.Fprint(bf, " ")
 	}
 
