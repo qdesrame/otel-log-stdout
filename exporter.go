@@ -12,7 +12,7 @@ import (
 	"sync"
 
 	"github.com/fatih/color"
-	log2 "go.opentelemetry.io/otel/log"
+	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/sdk/log"
 	semconv "go.opentelemetry.io/otel/semconv/v1.37.0"
 )
@@ -20,7 +20,7 @@ import (
 var _ log.Exporter = &Exporter{}
 
 type Exporter struct {
-	attrs []log2.KeyValue
+	attrs []attribute.KeyValue
 	opts  Options
 	mu    *sync.Mutex
 	out   io.Writer
@@ -45,7 +45,7 @@ func (e *Exporter) clone() *Exporter {
 }
 
 // WithAttrs implements slog.Handler.WithAttrs .
-func (e *Exporter) WithAttrs(attrs []log2.KeyValue) *Exporter {
+func (e *Exporter) WithAttrs(attrs []attribute.KeyValue) *Exporter {
 	h2 := e.clone()
 	h2.attrs = append(h2.attrs, attrs...)
 	return h2
@@ -83,18 +83,18 @@ func (e *Exporter) exportLogRecord(r log.Record) error {
 	var source Source
 
 	// we need the attributes here, as we can print a longer string if there are no attributes
-	var attrs []log2.KeyValue
+	var attrs []attribute.KeyValue
 	attrs = append(attrs, e.attrs...)
-	r.WalkAttributes(func(a log2.KeyValue) bool {
+	r.WalkAttributes(func(a attribute.KeyValue) bool {
 		switch a.Key {
-		case string(semconv.CodeFilePathKey):
+		case semconv.CodeFilePathKey:
 			source.File = a.Value.AsString()
-		case string(semconv.CodeLineNumberKey):
+		case semconv.CodeLineNumberKey:
 			source.Line = int(a.Value.AsInt64())
-		case string(semconv.CodeFunctionNameKey):
+		case semconv.CodeFunctionNameKey:
 			source.Function = a.Value.AsString()
 		default:
-			if !slices.Contains(e.opts.SkipAttrs, a.Key) {
+			if !slices.Contains(e.opts.SkipAttrs, string(a.Key)) {
 				attrs = append(attrs, a)
 			}
 		}
@@ -162,7 +162,7 @@ func (e *Exporter) printSource(bf *bytes.Buffer, source Source) {
 	fmt.Fprint(bf, formatted)
 }
 
-func (e *Exporter) printAttrs(bf *bytes.Buffer, prefix string, attrs []log2.KeyValue) {
+func (e *Exporter) printAttrs(bf *bytes.Buffer, prefix string, attrs []attribute.KeyValue) {
 	if prefix != "" {
 		prefix = prefix + "["
 		fmt.Fprint(bf, color.New(color.FgCyan).Sprint(prefix))
@@ -178,12 +178,12 @@ func (e *Exporter) printAttrs(bf *bytes.Buffer, prefix string, attrs []log2.KeyV
 		//	}
 		//}
 
-		if strings.Contains(a.Key, "err") {
+		if strings.Contains(string(a.Key), "err") {
 			fmt.Fprint(bf, color.New(color.FgRed).Sprintf("%s=", a.Key)+a.Value.String())
 		} else {
-			switch a.Value.Kind() {
-			case log2.KindMap:
-				e.printAttrs(bf, prefix+a.Key, a.Value.AsMap())
+			switch a.Value.Type() {
+			case attribute.MAP:
+				e.printAttrs(bf, prefix+string(a.Key), a.Value.AsMap())
 			default:
 				fmt.Fprint(bf, color.New(color.FgCyan).Sprintf("%s=", a.Key)+a.Value.String())
 			}
